@@ -289,3 +289,65 @@ async fn feed_items_name_the_author() {
     }
     assert!(body.contains("xmlns:dc=\"http://purl.org/dc/elements/1.1/\""));
 }
+
+#[tokio::test]
+async fn a_post_page_has_the_full_post_in_the_html() {
+    let f = fixture().await;
+    let api = f.json(&format!("/api/posts/{PUBLIC_SLUG}")).await;
+    let html = f.get(&format!("/posts/{PUBLIC_SLUG}")).await.body;
+    let body = api["body_html"].as_str().unwrap();
+    for part in [
+        format!("<div class=\"prose\" data-f=\"body\">{body}</div>"),
+        "<h1 class=\"t\" data-f=\"title\">A public post with &quot;quotes&quot; &amp; &lt;script&gt;</h1>".into(),
+        "<a data-f=\"topic\" href=\"/topics/rust\">Rust</a>".into(),
+        "February 1, 2026 · 1 min read · by Eitan Seri-Levi</div>".into(),
+        // The post view shows and the home view does not.
+        "<section data-view=\"post\" class=\"page\">".into(),
+        "<section data-view=\"home\" class=\"page page-grid\" hidden>".into(),
+    ] {
+        assert!(html.contains(&part), "no {part}");
+    }
+
+    // Other pages have an empty, hidden post view.
+    for path in ["/", "/topics/rust", "/posts/missing", "/posts/a-draft"] {
+        let html = f.get(path).await.body;
+        assert!(
+            html.contains("<section data-view=\"post\" class=\"page\" hidden>"),
+            "{path}"
+        );
+        assert!(
+            html.contains("<div class=\"prose\" data-f=\"body\"></div>"),
+            "{path}"
+        );
+        assert!(!html.contains("<!--site:"), "{path}: a marker is left");
+    }
+}
+
+#[tokio::test]
+async fn llms_txt_lists_exactly_the_public_posts() {
+    let f = fixture().await;
+    sqlx::query("UPDATE posts SET title = 'A [b] \\ c' WHERE slug = ?")
+        .bind(OLDER_SLUG)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f.get("/llms.txt").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+    assert_eq!(r.headers[header::CACHE_CONTROL], "public, max-age=300");
+    assert!(r.body.starts_with("# Eitan's Logbook\n\n"), "{}", r.body);
+    let posts: Vec<&str> = r.body.lines().filter(|l| l.contains("/posts/")).collect();
+    assert_eq!(
+        posts,
+        [
+            format!(
+                "- [A public post with \"quotes\" & <script>]({ORIGIN}/posts/{PUBLIC_SLUG}): Rust, February 1, 2026. summary"
+            ),
+            format!(
+                "- [A \\[b\\] \\\\ c]({ORIGIN}/posts/{OLDER_SLUG}): Surf, January 1, 2026. summary"
+            ),
+        ]
+    );
+    assert!(r.body.contains(&format!("({ORIGIN}/feed.xml)")));
+    assert!(!r.body.contains(SECRET));
+}

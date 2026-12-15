@@ -11,7 +11,7 @@ use crate::{
     AppState,
     auth::Owner,
     head::{AUTHOR_NAME, escape},
-    posts::{ListItem, OwnerError},
+    posts::{FullPost, ListItem, OwnerError},
     topic::Topic,
 };
 
@@ -161,7 +161,7 @@ pub async fn save_site(
 }
 
 /// The markers in `index.html` that [`fill`] replaces.
-pub const MARKERS: [&str; 10] = [
+pub const MARKERS: [&str; 14] = [
     "<!--site:title-->",
     "<!--site:subtitle-->",
     "<!--site:tagline-->",
@@ -172,7 +172,16 @@ pub const MARKERS: [&str; 10] = [
     "<!--site:year-->",
     "<!--site:post-rows-->",
     "<!--site:post-links-->",
+    "<!--site:post-topic-->",
+    "<!--site:post-title-->",
+    "<!--site:post-byline-->",
+    "<!--site:post-body-->",
 ];
+
+/// The start tags of the home view and the post view in `index.html`. The home view
+/// shows by default. On a post page, [`fill`] hides it and shows the post view.
+pub const HOME_VIEW: &str = "<section data-view=\"home\" class=\"page page-grid\">";
+pub const POST_VIEW: &str = "<section data-view=\"post\" class=\"page\" hidden>";
 
 /// The values that [`fill`] puts into `index.html`.
 #[derive(Debug, Clone, Copy)]
@@ -183,6 +192,8 @@ pub struct Fill<'a> {
     pub posts: &'a [ListItem],
     /// The topic of a topic page. The post table then lists only its posts.
     pub topic: Option<&'a str>,
+    /// The post of a post page. Only a [`FullPost`], so only a public post.
+    pub post: Option<&'a FullPost>,
     /// The year for the copyright line.
     pub year: i32,
 }
@@ -201,6 +212,13 @@ fn short_date(rfc3339: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `Month D, YYYY` from an RFC 3339 time, in UTC, as the post byline shows it.
+pub(crate) fn long_date(rfc3339: &str) -> String {
+    time::OffsetDateTime::parse(rfc3339, &time::format_description::well_known::Rfc3339)
+        .map(|d| format!("{} {}, {}", d.month(), d.day(), d.year()))
+        .unwrap_or_default()
+}
+
 /// Puts the site values, the topics, the author, and the post lists into
 /// `index.html`. Text is escaped. The intro goes through the markdown pipeline, so
 /// it is sanitized HTML.
@@ -208,6 +226,10 @@ fn short_date(rfc3339: &str) -> String {
 /// The post table rows and the post links are in the HTML, so a crawler and a
 /// visitor without JavaScript see the posts (spec 6.16). `<post-list>` replaces the
 /// rows when it loads.
+///
+/// On a post page, the full post is in the HTML too. Most AI crawlers do not run
+/// scripts, so this is the only way that they get the text. `<post-view>` writes the
+/// same values when it loads. The post body is sanitized HTML from the database.
 #[must_use]
 pub fn fill(html: &str, f: &Fill<'_>) -> String {
     use std::fmt::Write as _;
@@ -235,7 +257,33 @@ pub fn fill(html: &str, f: &Fill<'_>) -> String {
             minutes = p.reading_minutes,
         );
     }
+    let (mut post_topic, mut post_title, mut byline, mut body) = (
+        "<a data-f=\"topic\"></a>".to_string(),
+        String::new(),
+        String::new(),
+        "",
+    );
+    let mut html = std::borrow::Cow::Borrowed(html);
+    if let Some(FullPost { item, body_html }) = f.post {
+        post_topic = format!(
+            "<a data-f=\"topic\" href=\"/topics/{}\">{}</a>",
+            escape(&item.topic),
+            escape(&item.topic_name)
+        );
+        post_title = escape(&item.title);
+        byline = escape(&format!(
+            "{} · {} min read · by {AUTHOR_NAME}",
+            long_date(item.published_at.as_deref().unwrap_or_default()),
+            item.reading_minutes,
+        ));
+        body = body_html;
+        html = html
+            .replace(HOME_VIEW, &HOME_VIEW.replace('>', " hidden>"))
+            .replace(POST_VIEW, &POST_VIEW.replace(" hidden>", ">"))
+            .into();
+    }
     let site = f.site;
+    // The post body goes in last, so no other step changes its text.
     html.replace(MARKERS[0], &escape(&site.title))
         .replace(MARKERS[1], &escape(&site.subtitle))
         .replace(MARKERS[2], &escape(&site.tagline))
@@ -246,6 +294,10 @@ pub fn fill(html: &str, f: &Fill<'_>) -> String {
         .replace(MARKERS[7], &f.year.to_string())
         .replace(MARKERS[8], &rows)
         .replace(MARKERS[9], &post_links)
+        .replace(MARKERS[10], &post_topic)
+        .replace(MARKERS[11], &post_title)
+        .replace(MARKERS[12], &byline)
+        .replace(MARKERS[13], body)
 }
 
 #[cfg(test)]
@@ -277,6 +329,7 @@ mod tests {
                 topics: &topics,
                 posts: &[],
                 topic: None,
+                post: None,
                 year: 2026,
             },
         );
@@ -314,6 +367,7 @@ mod tests {
             topics: &[],
             posts: &posts,
             topic: None,
+            post: None,
             year: 2031,
         };
         let out = fill(html, &f);

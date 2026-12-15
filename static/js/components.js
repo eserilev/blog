@@ -177,7 +177,7 @@ customElements.define('blog-app', class extends HTMLElement {
       if (!a || a.target || a.hasAttribute('download')) return;
       const url = new URL(a.href, location.href);
       // Only page paths. Files, the feed, and the API load normally.
-      if (url.origin !== location.origin || url.pathname.startsWith('/static/') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.endsWith('.xml')) return;
+      if (url.origin !== location.origin || url.pathname.startsWith('/static/') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || /\.(xml|txt)$/.test(url.pathname)) return;
       e.preventDefault();
       this.go(url.pathname + url.hash);
     });
@@ -260,7 +260,8 @@ customElements.define('post-list', class extends HTMLElement {
   }
 });
 
-/* <post-view>: one post. Loads on "viewchange" to the post view.
+/* <post-view>: one post. Loads on "viewchange" to the post view. On a post page, the
+   server already wrote the post (spec 6.16), and the load writes the same values again.
    Fields: [data-f="title|byline|topic|body"]. Fires "postloaded" with the post (or null). */
 customElements.define('post-view', class extends HTMLElement {
   connectedCallback() {

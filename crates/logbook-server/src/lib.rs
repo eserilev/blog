@@ -91,8 +91,12 @@ impl AppState {
                 ));
             }
         }
-        if let Some(m) = site::MARKERS.iter().find(|m| !index_html.contains(**m)) {
-            return Err(format!("{} has no {m} marker", path.display()));
+        if let Some(m) = site::MARKERS
+            .iter()
+            .chain([&site::HOME_VIEW, &site::POST_VIEW])
+            .find(|m| !index_html.contains(**m))
+        {
+            return Err(format!("{} has no {m}", path.display()));
         }
         let assets = assets::Assets::load(&config.static_dir)?;
         Ok(Self {

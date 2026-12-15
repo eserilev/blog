@@ -436,11 +436,12 @@ Output: one binary, one SQLite file, one static folder. No template library.
    - Public: serve `index.html` with the title and summary in `<title>`, `og:*`, and `twitter:*` tags, plus the author, canonical, `article:*`, and JSON-LD tags (6.16). Values are HTML-escaped.
    - Draft, private, or unknown: serve `index.html` with status **404**, a generic title, and `<meta name="robots" content="noindex">`. No canonical link. No post data.
 3. The browser loads the CSS and `components.js`. Their URLs carry a version hash (6.9).
-4. `<post-view>` calls `GET /api/posts/{slug}` and shows `body_html`.
+4. For a public post, the HTML already has the full post in the post view (6.16).
+5. `<post-view>` calls `GET /api/posts/{slug}` and shows `body_html`.
 
 The same rule (real status, no leak) holds for `/topics/{topic}`: unknown topic → 404.
 
-No JavaScript → a short message in the window. [decided]
+No JavaScript → a short message. The posts stay readable.
 
 ### 6.4 Routes
 
@@ -472,6 +473,7 @@ Public API:
 | `GET /feed.xml` | RSS |
 | `GET /sitemap.xml` | Sitemap of the public pages (6.16) |
 | `GET /robots.txt` | Crawler rules and the sitemap address (6.16) |
+| `GET /llms.txt` | Guide for AI readers, with a link to each public post (6.16) |
 | `GET /media/{key}` | Image (6.8) |
 | `GET /healthz` | 200 if the DB and replication are fine |
 | `GET /static/*` | CSS, JS, fonts, logo, WASM |
@@ -633,7 +635,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 - Pages, the public API, and unversioned static files: `no-cache`. The browser revalidates with `ETag` or `Last-Modified`.
 - `/static/*` with the current version hash in `v`: `public, max-age=31536000, immutable`.
 - `/media/*`: `public, max-age=31536000, immutable`. The key is a content hash (6.8).
-- `/feed.xml`, `/sitemap.xml`, `/robots.txt`, and `/api/surf`: `public, max-age=300`.
+- `/feed.xml`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`, and `/api/surf`: `public, max-age=300`.
 - Owner API, `/api/me`, and `/auth/*`: `no-store` (6.4, 6.6).
 
 Static file versions [decided]:
@@ -852,7 +854,7 @@ Each step ends working, with its tests.
 7. **Deploy.** Dockerfile, compose, Caddy step, workflows, sandcastle edits, Hetzner project and bucket, domain.
 8. **Drill.** Full drill (6.12).
 
-### 6.16 Search engines [built]
+### 6.16 Search engines and AI readers [built]
 
 Goal: a search for "Eitan Seri-Levi" finds the site, and each post ranks for its topic. Only real data goes in (section 8): the name, the handle, the two profiles, the site values (4.9), and the public posts and topics. No `<meta name="keywords">`. No keyword lists. No hidden text other than the post links below.
 
@@ -896,9 +898,11 @@ Sitemap: <origin>/sitemap.xml
 - `<!--site:post-rows-->`: the rows of the Win98 post table (on a topic page, only that topic). `<post-list>` replaces them when it loads.
 - `<!--site:post-links-->`: a `<nav aria-label="Posts">` list of links on the phone standby screen. Google crawls as a phone, and phone mode hides the Win98 page (`display: none`). So this list stays in the page in phone mode. It is visually hidden (`.sr-only`), not `display: none`: screen readers and crawlers get the same real links. When the keyboard focus moves into it, it shows as a box. Each link is a 44 px touch target.
 
-Post pages show the post through the scripts (6.3). Google runs the scripts. The head and the JSON-LD carry the title, the summary, and the dates for other crawlers.
+**Post text in the HTML.** Most AI crawlers do not run scripts. So on `/posts/{slug}` the server writes the topic link, the title, the byline, and the sanitized `body_html` into the post view (`<!--site:post-topic-->`, `post-title`, `post-byline`, `post-body`). It also hides the home view and shows the post view, because text extractors skip `hidden` elements. The values come from a `FullPost`, which only a `PublicPost` can make. A 404 page has no post data. `<post-view>` writes the same values when it loads.
 
-**Tests.** `tests/seo.rs`: head tags, JSON-LD values, script escape, no canonical on 404, the post lists, the sitemap with hidden posts, robots.txt, `dc:creator`. The access matrix covers the two routes. `e2e/tests/seo.spec.js`: the name in Win98, MS-DOS, and phone mode, the post table without scripts, and the phone links in an iPhone 13 context.
+**AI guide.** `GET /llms.txt`, plain text in the llmstxt.org format: the site title, the tagline, each public post (link, topic, date, summary), the feed, and the sitemap. Built through `filter_public`. The markdown source of a post is not public: guests get HTML only.
+
+**Tests.** `tests/seo.rs`: head tags, JSON-LD values, script escape, no canonical on 404, the post lists, the sitemap with hidden posts, robots.txt, the post text in the HTML, llms.txt, `dc:creator`. The access matrix covers the routes. `e2e/tests/seo.spec.js`: the name in Win98, MS-DOS, and phone mode, the post table and a post without scripts, and the phone links in an iPhone 13 context.
 
 **Search Console (owner, one time).** Add the property `https://unclebill.blog`, verify it, submit `/sitemap.xml`, and request indexing of the home page and the posts.
 
