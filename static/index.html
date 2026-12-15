@@ -26,7 +26,7 @@
 <script src="/static/js/apps.js" defer></script>
 </head>
 <body>
-<noscript><p class="noscript">This site needs JavaScript.</p></noscript>
+<noscript><p class="noscript">You can read the posts without JavaScript. Other parts of this site need it.</p></noscript>
 <blog-app>
   <div class="desktop">
     <div class="window raised" data-win="logbook">
@@ -149,12 +149,13 @@
 
         <!-- POST -->
         <section data-view="post" class="page" hidden>
+          <!-- On a post page, the server writes the post here (spec 6.16). -->
           <post-view class="article">
-            <div class="crumbs"><a href="/">Home</a> › <a data-f="topic"></a></div>
-            <h1 class="t" data-f="title"></h1>
-            <div class="byline" data-f="byline"></div>
+            <div class="crumbs"><a href="/">Home</a> › <!--site:post-topic--></div>
+            <h1 class="t" data-f="title"><!--site:post-title--></h1>
+            <div class="byline" data-f="byline"><!--site:post-byline--></div>
             <hr class="rule">
-            <div class="prose" data-f="body"></div>
+            <div class="prose" data-f="body"><!--site:post-body--></div>
             <hr class="rule">
             <p class="foot-note"><a href="/">Back to home</a></p>
           </post-view>

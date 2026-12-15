@@ -16,7 +16,7 @@ use logbook_core::filter_public;
 use crate::{
     AppState,
     head::{self, Article, Head, PageKind},
-    posts::{self, ListItem},
+    posts::{self, FullPost, ListItem},
     site, topic,
 };
 
@@ -29,6 +29,8 @@ struct Page<'a> {
     kind: PageKind<'a>,
     /// The topic of a topic page, for the post table.
     topic: Option<&'a str>,
+    /// The post of a post page, for the post view.
+    post: Option<&'a FullPost>,
     noindex: bool,
 }
 
@@ -86,6 +88,7 @@ async fn page(s: &AppState, status: StatusCode, p: &Page<'_>) -> Response {
             topics: &topics,
             posts: &items,
             topic: p.topic,
+            post: p.post,
             year: time::OffsetDateTime::now_utc().year(),
         },
     );
@@ -102,6 +105,7 @@ async fn not_found_page(s: &AppState, path: &str) -> Response {
             path,
             kind: PageKind::Website,
             topic: None,
+            post: None,
             noindex: true,
         },
     )
@@ -120,14 +124,16 @@ pub async fn index(State(s): State<AppState>, peer: Peer, headers: HeaderMap) ->
             path: "/",
             kind: PageKind::Website,
             topic: None,
+            post: None,
             noindex: false,
         },
     )
     .await
 }
 
-/// `/posts/{slug}`. A public post gets its title and summary in the head. Any other
-/// slug gets 404, `noindex`, and no post data (spec 6.3).
+/// `/posts/{slug}`. A public post gets its title and summary in the head, and its full
+/// text in the post view (spec 6.16). Any other slug gets 404,
+/// `noindex`, and no post data (spec 6.3).
 pub async fn post(
     State(s): State<AppState>,
     Path(slug): Path<String>,
@@ -141,7 +147,8 @@ pub async fn post(
                 Ok(n) => n,
                 Err(e) => return internal(&e),
             };
-            let item = ListItem::new(&pp, &names);
+            let full = FullPost::new(&pp, &names);
+            let item = &full.item;
             let modified = String::from_utf8_lossy(&pp.post().updated_at);
             let keywords: Vec<String> = std::iter::once(item.topic_name.clone())
                 .chain(item.tags.iter().cloned())
@@ -160,6 +167,7 @@ pub async fn post(
                         keywords: &keywords,
                     }),
                     topic: None,
+                    post: Some(&full),
                     noindex: false,
                 },
             )
@@ -190,6 +198,7 @@ pub async fn topic(
                     path: &path,
                     kind: PageKind::Topic,
                     topic: Some(&t.slug),
+                    post: None,
                     noindex: false,
                 },
             )

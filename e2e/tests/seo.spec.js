@@ -29,6 +29,18 @@ test('Win98: the server writes the post table before the script runs', async ({ 
   await context.close();
 });
 
+test('Win98: a post is readable without scripts', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`/posts/${BAL}`);
+  await expect(page.locator('post-view h1.t')).toHaveText('Block-level access lists and parallel execution');
+  await expect(page.locator('post-view .byline')).toContainText(`min read · by ${NAME}`);
+  await expect(page.locator('post-view .prose h2').first()).toHaveText('What clients gain');
+  await expect(page.locator('post-view .prose h2').first()).toBeVisible();
+  await expect(page.locator('section[data-view="home"]')).toBeHidden();
+  await context.close();
+});
+
 test('MS-DOS: TYPE prints the byline with the author', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Dark mode (MS-DOS)' }).click();

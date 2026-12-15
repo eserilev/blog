@@ -72,6 +72,7 @@ pub enum Kind {
     SaveSite,
     Sitemap,
     Robots,
+    LlmsTxt,
 }
 
 /// Every route kind. The test `every_kind_is_routed` checks that each one is in
@@ -116,6 +117,7 @@ pub const ALL_KINDS: &[Kind] = &[
     Kind::SaveSite,
     Kind::Sitemap,
     Kind::Robots,
+    Kind::LlmsTxt,
 ];
 
 const fn _all_kinds_listed(k: Kind) {
@@ -158,7 +160,8 @@ const fn _all_kinds_listed(k: Kind) {
         | Kind::OwnerSite
         | Kind::SaveSite
         | Kind::Sitemap
-        | Kind::Robots => {}
+        | Kind::Robots
+        | Kind::LlmsTxt => {}
     }
 }
 
@@ -326,6 +329,7 @@ pub const ROUTES: &[Route] = &[
     r(Verb::Put, "/api/owner/site", Access::Owner, Kind::SaveSite),
     r(Verb::Get, "/sitemap.xml", Access::Public, Kind::Sitemap),
     r(Verb::Get, "/robots.txt", Access::Public, Kind::Robots),
+    r(Verb::Get, "/llms.txt", Access::Public, Kind::LlmsTxt),
 ];
 
 fn handler(kind: Kind) -> MethodRouter<AppState> {
@@ -371,6 +375,7 @@ fn handler(kind: Kind) -> MethodRouter<AppState> {
         Kind::SaveSite => put(site::save_site),
         Kind::Sitemap => get(seo::sitemap_xml),
         Kind::Robots => get(seo::robots_txt),
+        Kind::LlmsTxt => get(seo::llms_txt),
     }
 }
 
