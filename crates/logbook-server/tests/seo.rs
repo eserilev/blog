@@ -351,3 +351,37 @@ async fn llms_txt_lists_exactly_the_public_posts() {
     assert!(r.body.contains(&format!("({ORIGIN}/feed.xml)")));
     assert!(!r.body.contains(SECRET));
 }
+
+#[tokio::test]
+async fn a_post_without_a_summary_is_described_by_its_text() {
+    let f = fixture().await;
+    sqlx::query("UPDATE posts SET summary = '' WHERE state = 'public'")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let r = f.get(&format!("/posts/{OLDER_SLUG}")).await;
+    assert!(
+        r.body
+            .contains("<meta name=\"description\" content=\"Older.\">")
+    );
+    assert!(
+        r.body
+            .contains("<meta property=\"og:description\" content=\"Older.\">")
+    );
+
+    let body = f.get("/feed.xml").await.body;
+    let channel = rss::Channel::read_from(body.as_bytes()).expect("valid RSS");
+    let older = channel
+        .items()
+        .iter()
+        .find(|i| i.link().is_some_and(|l| l.ends_with(OLDER_SLUG)))
+        .unwrap();
+    assert_eq!(older.description(), Some("Older."));
+    // The other post has no paragraphs, so no text to use.
+    assert!(
+        channel
+            .items()
+            .iter()
+            .any(|i| i.description().unwrap_or_default().is_empty())
+    );
+}
