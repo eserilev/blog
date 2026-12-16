@@ -434,6 +434,7 @@ Output: one binary, one SQLite file, one static folder. No template library.
 1. Request `/posts/{slug}`.
 2. The server looks up the slug **through `reveal`** (7.6).
    - Public: serve `index.html` with the title and summary in `<title>`, `og:*`, and `twitter:*` tags, plus the author, canonical, `article:*`, and JSON-LD tags (6.16). Values are HTML-escaped.
+     A post with an empty summary gets the first 160 characters of its paragraph text instead, cut at a word. The head, the feed `<description>`, and the post lists all use it.
    - Draft, private, or unknown: serve `index.html` with status **404**, a generic title, and `<meta name="robots" content="noindex">`. No canonical link. No post data.
 3. The browser loads the CSS and `components.js`. Their URLs carry a version hash (6.9).
 4. For a public post, the HTML already has the full post in the post view (6.16).

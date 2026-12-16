@@ -56,7 +56,7 @@ pub async fn feed(State(s): State<AppState>) -> Response {
             ItemBuilder::default()
                 .title(Some(text(&p.title)))
                 .link(Some(link))
-                .description(Some(text(&p.summary)))
+                .description(Some(posts::summary(p)))
                 .content(Some(absolute_urls(&text(&p.body_html), &s.origin)))
                 .categories(vec![rss::Category {
                     name: names.get(&topic).cloned().unwrap_or(topic),

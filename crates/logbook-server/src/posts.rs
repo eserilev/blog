@@ -220,7 +220,7 @@ impl ListItem {
         Self {
             slug: text(&p.slug),
             title: text(&p.title),
-            summary: text(&p.summary),
+            summary: summary(p),
             topic_name: names.get(&topic).cloned().unwrap_or_else(|| topic.clone()),
             topic,
             tags: serde_json::from_slice(&p.tags).unwrap_or_default(),
@@ -239,6 +239,88 @@ impl FullPost {
             body_html: text(&pp.post().body_html),
         }
     }
+}
+
+/// The length of a summary made from the body, in characters.
+pub const EXCERPT_MAX: usize = 160;
+
+/// The summary of a post. A post without one gets the start of its text, so the
+/// head, the feed, and the post lists always have a description.
+#[must_use]
+pub fn summary(p: &Post) -> String {
+    let s = text(&p.summary);
+    if s.trim().is_empty() {
+        excerpt(&text(&p.body_html), EXCERPT_MAX)
+    } else {
+        s
+    }
+}
+
+/// The text of the paragraphs of sanitized post HTML, cut to `max` characters at a
+/// word. Footnote marks (`<sup>`) are left out. The result is plain text, not HTML.
+#[must_use]
+pub fn excerpt(html: &str, max: usize) -> String {
+    let (mut out, mut in_p, mut in_sup) = (String::new(), 0_u32, 0_u32);
+    let mut rest = html;
+    while !rest.is_empty() && out.chars().count() <= max {
+        let Some(lt) = rest.find('<') else {
+            if in_p > 0 && in_sup == 0 {
+                out.push_str(rest);
+            }
+            break;
+        };
+        if in_p > 0 && in_sup == 0 {
+            out.push_str(&rest[..lt]);
+        }
+        let Some(gt) = rest[lt..].find('>') else {
+            break;
+        };
+        let tag = &rest[lt + 1..lt + gt];
+        let (close, name) = match tag.strip_prefix('/') {
+            Some(n) => (true, n),
+            None => (false, tag),
+        };
+        let name = name.split([' ', '/']).next().unwrap_or_default();
+        match (name, close) {
+            ("p", false) => in_p += 1,
+            ("p", true) => {
+                in_p = in_p.saturating_sub(1);
+                out.push(' ');
+            }
+            ("sup", false) => in_sup += 1,
+            ("sup", true) => in_sup = in_sup.saturating_sub(1),
+            ("br", _) => out.push(' '),
+            _ => {}
+        }
+        rest = &rest[lt + gt + 1..];
+    }
+    // ammonia writes only these entities in text.
+    let decoded = out
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&");
+    let words: Vec<&str> = decoded.split_whitespace().collect();
+    let full = words.join(" ");
+    if full.chars().count() <= max {
+        return full;
+    }
+    let mut cut = String::new();
+    for w in words {
+        if cut.chars().count() + w.chars().count() + 2 > max {
+            break;
+        }
+        if !cut.is_empty() {
+            cut.push(' ');
+        }
+        cut.push_str(w);
+    }
+    if cut.is_empty() {
+        cut = full.chars().take(max - 1).collect();
+    }
+    let cut = cut.trim_end_matches(|c: char| c.is_ascii_punctuation() && c != ')');
+    format!("{cut}…")
 }
 
 /// An API error. Internal details go to the log, never to the client.
@@ -718,4 +800,25 @@ pub async fn owner_delete(
     }
     s.content_changed();
     Ok(Json(serde_json::json!({ "ok": true })).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excerpt_takes_paragraph_text_only() {
+        let html = "<h2>Head</h2><p>One &amp; <em>two</em><sup class=\"footnote-ref\"><a href=\"#fn-1\">1</a></sup>.</p>\
+<pre><code>let x = 1;</code></pre><p>&lt;three&gt;<br>four</p>";
+        assert_eq!(excerpt(html, 160), "One & two. <three> four");
+        assert_eq!(excerpt("<pre><code>x</code></pre>", 160), "");
+    }
+
+    #[test]
+    fn excerpt_cuts_at_a_word() {
+        let html = "<p>alpha beta, gamma delta</p>";
+        assert_eq!(excerpt(html, 16), "alpha beta…");
+        assert!(excerpt(html, 16).chars().count() <= 16);
+        assert_eq!(excerpt("<p>abcdefghij</p>", 5), "abcd…");
+    }
 }
