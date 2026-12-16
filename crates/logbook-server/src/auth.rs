@@ -3,6 +3,7 @@
 //! - One owner. No sign-up. The first passkey needs a setup token from the CLI.
 //! - The database stores only SHA-256 hashes of session and setup tokens, so a
 //!   leaked backup gives no way to sign in.
+//! - The agent token lets a program write posts. It opens only `Access::Agent` routes.
 //! - Passkey ceremonies (start → finish) are kept in memory for 5 minutes.
 
 use std::{
@@ -253,6 +254,74 @@ impl FromRequestParts<AppState> for Owner {
             Decision::Unauthorized => Err(AuthError::Unauthorized),
         }
     }
+}
+
+/// Proof that the request has a valid owner session or the agent token. The handlers
+/// of `Access::Agent` routes take this as an argument.
+pub struct OwnerOrAgent;
+
+/// The token of an `Authorization: Bearer` header.
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let (scheme, token) = headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+}
+
+/// True if the request has the agent token.
+async fn has_agent_token(pool: &SqlitePool, headers: &HeaderMap) -> Result<bool, sqlx::Error> {
+    let Some(token) = bearer(headers) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM agent_token WHERE token_hash = ?)")
+        .bind(hash(token).to_vec())
+        .fetch_one(pool)
+        .await
+}
+
+impl FromRequestParts<AppState> for OwnerOrAgent {
+    type Rejection = AuthError;
+
+    async fn from_request_parts(parts: &mut Parts, s: &AppState) -> Result<Self, Self::Rejection> {
+        let mut state = session_state(&s.pool, &parts.headers).await?;
+        if state != SessionState::Valid && has_agent_token(&s.pool, &parts.headers).await? {
+            state = SessionState::AgentToken;
+        }
+        match logbook_core::authorize(Access::Agent, state) {
+            Decision::Allow => Ok(Self),
+            Decision::Unauthorized => Err(AuthError::Unauthorized),
+        }
+    }
+}
+
+/// Creates the agent token and returns it. Only the hash is stored. The old token
+/// stops working.
+///
+/// # Errors
+///
+/// Database errors.
+pub async fn create_agent_token(pool: &SqlitePool) -> Result<String, sqlx::Error> {
+    let token = random_token();
+    sqlx::query(
+        "INSERT OR REPLACE INTO agent_token (id, token_hash, created_at)
+         VALUES (1, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+    )
+    .bind(hash(&token).to_vec())
+    .execute(pool)
+    .await?;
+    Ok(token)
+}
+
+/// Deletes the agent token. False if there was none.
+///
+/// # Errors
+///
+/// Database errors.
+pub async fn revoke_agent_token(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query("DELETE FROM agent_token").execute(pool).await?;
+    Ok(done.rows_affected() > 0)
 }
 
 async fn create_session(pool: &SqlitePool) -> Result<HeaderValue, sqlx::Error> {

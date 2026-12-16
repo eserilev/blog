@@ -11,6 +11,8 @@ pub enum Access {
     Auth,
     /// The owner only: 401 without a valid session. `no-store`.
     Owner,
+    /// The owner or the agent token: 401 without one of them. `no-store`.
+    Agent,
 }
 
 /// The session of a request, as the server finds it.
@@ -25,6 +27,8 @@ pub enum SessionState {
     Expired,
     /// The session row exists and its expiry time is in the future.
     Valid,
+    /// The request has no valid session, but it has the agent token.
+    AgentToken,
 }
 
 /// The access decision.
@@ -36,8 +40,9 @@ pub enum Decision {
     Unauthorized,
 }
 
-/// The access decision for a route (T16). Owner routes need a valid session. The
-/// other routes never give 401 here.
+/// The access decision for a route (T16). Owner routes need a valid session. Agent
+/// routes need a valid session or the agent token. The other routes never give 401
+/// here.
 #[must_use]
 pub fn authorize(level: Access, state: SessionState) -> Decision {
     // The parameter names differ from the module names `access` and `session`: the
@@ -45,6 +50,13 @@ pub fn authorize(level: Access, state: SessionState) -> Decision {
     match level {
         Access::Owner => match state {
             SessionState::Valid => Decision::Allow,
+            SessionState::NoCookie
+            | SessionState::Unknown
+            | SessionState::Expired
+            | SessionState::AgentToken => Decision::Unauthorized,
+        },
+        Access::Agent => match state {
+            SessionState::Valid | SessionState::AgentToken => Decision::Allow,
             SessionState::NoCookie | SessionState::Unknown | SessionState::Expired => {
                 Decision::Unauthorized
             }
@@ -57,23 +69,35 @@ pub fn authorize(level: Access, state: SessionState) -> Decision {
 mod tests {
     use super::*;
 
-    const ALL_ACCESS: [Access; 4] = [Access::Public, Access::Session, Access::Auth, Access::Owner];
-    const ALL_SESSIONS: [SessionState; 4] = [
+    const ALL_ACCESS: [Access; 5] = [
+        Access::Public,
+        Access::Session,
+        Access::Auth,
+        Access::Owner,
+        Access::Agent,
+    ];
+    const ALL_SESSIONS: [SessionState; 5] = [
         SessionState::NoCookie,
         SessionState::Unknown,
         SessionState::Expired,
         SessionState::Valid,
+        SessionState::AgentToken,
     ];
 
-    /// T16, for all 16 inputs.
+    /// T16, for all 25 inputs.
     #[test]
-    fn only_owner_routes_need_a_valid_session() {
+    fn only_owner_and_agent_routes_need_a_sign_in() {
         for a in ALL_ACCESS {
             for s in ALL_SESSIONS {
-                let want = if a == Access::Owner && s != SessionState::Valid {
-                    Decision::Unauthorized
-                } else {
+                let signed_in = match a {
+                    Access::Owner => s == SessionState::Valid,
+                    Access::Agent => s == SessionState::Valid || s == SessionState::AgentToken,
+                    Access::Public | Access::Session | Access::Auth => true,
+                };
+                let want = if signed_in {
                     Decision::Allow
+                } else {
+                    Decision::Unauthorized
                 };
                 assert_eq!(authorize(a, s), want, "{a:?} {s:?}");
             }

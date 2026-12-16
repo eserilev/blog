@@ -23,7 +23,7 @@ use image::{ImageFormat, ImageReader, Limits};
 use object_store::{ObjectStore, ObjectStoreExt, PutPayload, path::Path as StorePath};
 use sha2::{Digest, Sha256};
 
-use crate::{AppState, auth::Owner};
+use crate::{AppState, auth::OwnerOrAgent};
 
 /// Most bytes in one upload.
 pub const UPLOAD_MAX: usize = 10 * 1024 * 1024;
@@ -126,7 +126,7 @@ fn store_path(key: &str) -> StorePath {
 ///
 /// 401 without a session, 400 for a bad file, 413 above the body limit.
 pub async fn upload(
-    _: Owner,
+    _: OwnerOrAgent,
     State(s): State<AppState>,
     mut form: Multipart,
 ) -> Result<Json<serde_json::Value>, MediaError> {

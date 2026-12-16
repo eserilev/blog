@@ -5,6 +5,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::*;
+use logbook_server::auth;
 use serde_json::{Value, json};
 
 struct Owner<'a> {
@@ -244,4 +245,50 @@ async fn list_and_delete() {
             .status,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn the_agent_token_writes_posts_but_does_not_delete_them() {
+    let f = fixture_with(false, 1000).await;
+    let token = auth::create_agent_token(&f.pool).await.unwrap();
+    let agent = Some(token.as_str());
+    let p = f
+        .send(Req::post("/api/owner/posts", json!({})).bearer(agent))
+        .await
+        .json();
+    let (path, v) = (
+        format!("/api/owner/posts/{}", p["id"]),
+        p["version"].as_i64().unwrap(),
+    );
+    let r = f
+        .send(
+            Req::put(&path, input("From an agent", "Hi."))
+                .if_match(v)
+                .bearer(agent),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let state = format!("{path}/state");
+    let publish = || Req::post(&state, json!({ "state": "public" })).if_match(v + 1);
+    // The token does not turn off the `Origin` check.
+    let r = f
+        .send(Req {
+            origin: None,
+            ..publish().bearer(agent)
+        })
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(f.send(publish().bearer(agent)).await.status, StatusCode::OK);
+    assert_eq!(
+        f.get("/api/posts/from-an-agent").await.status,
+        StatusCode::OK
+    );
+
+    let r = f.send(Req::delete(&path).bearer(agent)).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
+    assert!(auth::revoke_agent_token(&f.pool).await.unwrap());
+    let r = f.send(Req::get(&path).bearer(agent)).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert!(!auth::revoke_agent_token(&f.pool).await.unwrap());
 }

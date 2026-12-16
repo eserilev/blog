@@ -42,6 +42,12 @@ Do these steps in this order.
 4. Open the link within 15 minutes. Register a passkey.
 5. Wait 5 minutes. Then run the backup check (below). It must print `backup ok`.
 
+To let `unclebill` publish posts (spec 6.17), make an agent token and save it on your computer with `unclebill login`. `agent-token revoke` deletes it.
+
+```sh
+cd /srv/logbook && docker compose exec app logbook agent-token
+```
+
 Later deploys never use `allow_empty_start`. Without it, an empty or wrong bucket stops the container. It never starts an empty site.
 
 ## Normal deploys

@@ -20,6 +20,17 @@ Settings: `LOGBOOK_ADDR` (default `127.0.0.1:8080`), `LOGBOOK_STATIC_DIR` (defau
 `LOGBOOK_SURF=off` (no NOAA fetch), `LOGBOOK_MEDIA_DIR` (images without a bucket). Bucket: `S3_ENDPOINT`, `S3_BUCKET`,
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`. Export: `EXPORT_REPO`, `EXPORT_DEPLOY_KEY`.
 
+## Publish from a file
+
+```bash
+cargo install --locked --path crates/unclebill
+unclebill login                              # paste the token from `logbook agent-token`
+unclebill check post.md --topic rust         # what a save would do
+unclebill publish post.md --topic rust --tags rust,ssz --summary "One line."
+```
+
+`unclebill --help` lists every command. See spec 6.17.
+
 ## Checks
 
 ```bash

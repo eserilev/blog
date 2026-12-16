@@ -147,6 +147,7 @@ pub struct Req<'a> {
     pub content_type: Option<&'a str>,
     pub if_match: Option<i64>,
     pub user_agent: Option<&'a str>,
+    pub bearer: Option<String>,
 }
 
 impl<'a> Req<'a> {
@@ -164,6 +165,7 @@ impl<'a> Req<'a> {
             content_type: None,
             if_match: None,
             user_agent: None,
+            bearer: None,
         }
     }
     #[allow(clippy::needless_pass_by_value)] // call sites read better with json!(..) by value
@@ -177,6 +179,7 @@ impl<'a> Req<'a> {
             content_type: Some("application/json"),
             if_match: None,
             user_agent: None,
+            bearer: None,
         }
     }
     #[allow(clippy::needless_pass_by_value)] // call sites read better with json!(..) by value
@@ -202,7 +205,12 @@ impl<'a> Req<'a> {
             content_type: None,
             if_match: None,
             user_agent: None,
+            bearer: None,
         }
+    }
+    pub fn bearer(mut self, token: Option<&str>) -> Self {
+        self.bearer = token.map(|t| format!("Bearer {t}"));
+        self
     }
     pub fn cookie(mut self, c: Option<&str>) -> Self {
         self.cookie = c.map(|t| format!("{}={t}", auth::SESSION_COOKIE));
@@ -215,6 +223,9 @@ impl Fixture {
         let mut b = Request::builder().method(r.method).uri(r.path);
         if let Some(c) = &r.cookie {
             b = b.header(header::COOKIE, c);
+        }
+        if let Some(t) = &r.bearer {
+            b = b.header(header::AUTHORIZATION, t);
         }
         if let Some(o) = r.origin {
             b = b.header(header::ORIGIN, o);

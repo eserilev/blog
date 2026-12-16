@@ -325,7 +325,7 @@ pub async fn api_topic(
 // session gets 401 before the handler runs. Routes add `Cache-Control: no-store`.
 // ---------------------------------------------------------------------------
 
-use crate::auth::Owner;
+use crate::auth::{Owner, OwnerOrAgent};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
@@ -509,7 +509,7 @@ impl PostInput {
 ///
 /// 401 without a session. 500 on database errors.
 pub async fn owner_list(
-    _: Owner,
+    _: OwnerOrAgent,
     State(s): State<AppState>,
 ) -> Result<Json<Vec<OwnerListItem>>, OwnerError> {
     let rows = sqlx::query_as(
@@ -537,7 +537,7 @@ async fn owner_post(pool: &SqlitePool, id: i64) -> Result<OwnerPost, OwnerError>
 ///
 /// 401 without a session. 404 for an unknown id.
 pub async fn owner_get(
-    _: Owner,
+    _: OwnerOrAgent,
     State(s): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<OwnerPost>, OwnerError> {
@@ -549,7 +549,10 @@ pub async fn owner_get(
 /// # Errors
 ///
 /// 401 without a session. 500 on database errors.
-pub async fn owner_create(_: Owner, State(s): State<AppState>) -> Result<Response, OwnerError> {
+pub async fn owner_create(
+    _: OwnerOrAgent,
+    State(s): State<AppState>,
+) -> Result<Response, OwnerError> {
     let first = topic::first(&s.pool)
         .await?
         .ok_or(OwnerError::BadRequest("add a topic first"))?;
@@ -612,7 +615,7 @@ async fn missing_or_conflict(pool: &SqlitePool, id: i64) -> OwnerError {
 ///
 /// 401, 400 (bad input), 404, 409, 428.
 pub async fn owner_save(
-    _: Owner,
+    _: OwnerOrAgent,
     State(s): State<AppState>,
     Path(id): Path<i64>,
     headers: HeaderMap,
@@ -668,7 +671,7 @@ pub struct StateInput {
 ///
 /// 401, 400 (unknown state), 404, 409, 428.
 pub async fn owner_set_state(
-    _: Owner,
+    _: OwnerOrAgent,
     State(s): State<AppState>,
     Path(id): Path<i64>,
     headers: HeaderMap,

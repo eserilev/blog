@@ -45,6 +45,7 @@ def access.Access.Insts.CoreFmtDebug.fmt
   | access.Access.Session => core.fmt.Formatter.write_str f (toStr "Session")
   | access.Access.Auth => core.fmt.Formatter.write_str f (toStr "Auth")
   | access.Access.Owner => core.fmt.Formatter.write_str f (toStr "Owner")
+  | access.Access.Agent => core.fmt.Formatter.write_str f (toStr "Agent")
 
 /-- Trait implementation: [logbook_core::access::{impl core::fmt::Debug for logbook_core::access::Access}]
     Source: 'crates/logbook-core/src/access.rs', lines 4:9-4:14 -/
@@ -108,7 +109,7 @@ impl_def access.Access.Insts.CoreCmpEq : core.cmp.Eq access.Access := {
 }
 
 /-- [logbook_core::access::{impl core::fmt::Debug for logbook_core::access::SessionState}::fmt]:
-    Source: 'crates/logbook-core/src/access.rs', lines 17:9-17:14
+    Source: 'crates/logbook-core/src/access.rs', lines 19:9-19:14
     Visibility: public -/
 def access.SessionState.Insts.CoreFmtDebug.fmt
   (self : access.SessionState) (f : core.fmt.Formatter) :
@@ -122,9 +123,11 @@ def access.SessionState.Insts.CoreFmtDebug.fmt
   | access.SessionState.Expired =>
     core.fmt.Formatter.write_str f (toStr "Expired")
   | access.SessionState.Valid => core.fmt.Formatter.write_str f (toStr "Valid")
+  | access.SessionState.AgentToken =>
+    core.fmt.Formatter.write_str f (toStr "AgentToken")
 
 /-- Trait implementation: [logbook_core::access::{impl core::fmt::Debug for logbook_core::access::SessionState}]
-    Source: 'crates/logbook-core/src/access.rs', lines 17:9-17:14 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 19:9-19:14 -/
 @[reducible]
 def access.SessionState.Insts.CoreFmtDebug : core.fmt.Debug access.SessionState
   := {
@@ -132,14 +135,14 @@ def access.SessionState.Insts.CoreFmtDebug : core.fmt.Debug access.SessionState
 }
 
 /-- [logbook_core::access::{impl core::clone::Clone for logbook_core::access::SessionState}::clone]:
-    Source: 'crates/logbook-core/src/access.rs', lines 17:16-17:21
+    Source: 'crates/logbook-core/src/access.rs', lines 19:16-19:21
     Visibility: public -/
 def access.SessionState.Insts.CoreCloneClone.clone
   (self : access.SessionState) : Result access.SessionState := do
   ok self
 
 /-- Trait implementation: [logbook_core::access::{impl core::clone::Clone for logbook_core::access::SessionState}]
-    Source: 'crates/logbook-core/src/access.rs', lines 17:16-17:21 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 19:16-19:21 -/
 @[reducible]
 def access.SessionState.Insts.CoreCloneClone : core.clone.Clone
   access.SessionState := {
@@ -147,7 +150,7 @@ def access.SessionState.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [logbook_core::access::{impl core::marker::Copy for logbook_core::access::SessionState}]
-    Source: 'crates/logbook-core/src/access.rs', lines 17:23-17:27 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 19:23-19:27 -/
 @[reducible]
 def access.SessionState.Insts.CoreMarkerCopy : core.marker.Copy
   access.SessionState := {
@@ -155,14 +158,14 @@ def access.SessionState.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [logbook_core::access::{impl core::marker::StructuralPartialEq for logbook_core::access::SessionState}]
-    Source: 'crates/logbook-core/src/access.rs', lines 17:29-17:38 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 19:29-19:38 -/
 @[reducible]
 def access.SessionState.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq access.SessionState := {
 }
 
 /-- [logbook_core::access::{impl core::cmp::PartialEq<logbook_core::access::SessionState> for logbook_core::access::SessionState}::eq]:
-    Source: 'crates/logbook-core/src/access.rs', lines 17:29-17:38
+    Source: 'crates/logbook-core/src/access.rs', lines 19:29-19:38
     Visibility: public -/
 def access.SessionState.Insts.CoreCmpPartialEqSessionState.eq
   (self : access.SessionState) (other : access.SessionState) :
@@ -173,7 +176,7 @@ def access.SessionState.Insts.CoreCmpPartialEqSessionState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [logbook_core::access::{impl core::cmp::PartialEq<logbook_core::access::SessionState> for logbook_core::access::SessionState}]
-    Source: 'crates/logbook-core/src/access.rs', lines 17:29-17:38 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 19:29-19:38 -/
 @[reducible]
 def access.SessionState.Insts.CoreCmpPartialEqSessionState : core.cmp.PartialEq
   access.SessionState access.SessionState := {
@@ -181,7 +184,7 @@ def access.SessionState.Insts.CoreCmpPartialEqSessionState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [logbook_core::access::{impl core::cmp::Eq for logbook_core::access::SessionState}]
-    Source: 'crates/logbook-core/src/access.rs', lines 17:40-17:42 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 19:40-19:42 -/
 @[reducible]
 impl_def access.SessionState.Insts.CoreCmpEq : core.cmp.Eq access.SessionState
   := {
@@ -191,7 +194,7 @@ impl_def access.SessionState.Insts.CoreCmpEq : core.cmp.Eq access.SessionState
 }
 
 /-- [logbook_core::access::{impl core::fmt::Debug for logbook_core::access::Decision}::fmt]:
-    Source: 'crates/logbook-core/src/access.rs', lines 31:9-31:14
+    Source: 'crates/logbook-core/src/access.rs', lines 35:9-35:14
     Visibility: public -/
 def access.Decision.Insts.CoreFmtDebug.fmt
   (self : access.Decision) (f : core.fmt.Formatter) :
@@ -203,21 +206,21 @@ def access.Decision.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.write_str f (toStr "Unauthorized")
 
 /-- Trait implementation: [logbook_core::access::{impl core::fmt::Debug for logbook_core::access::Decision}]
-    Source: 'crates/logbook-core/src/access.rs', lines 31:9-31:14 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 35:9-35:14 -/
 @[reducible]
 def access.Decision.Insts.CoreFmtDebug : core.fmt.Debug access.Decision := {
   fmt := access.Decision.Insts.CoreFmtDebug.fmt
 }
 
 /-- [logbook_core::access::{impl core::clone::Clone for logbook_core::access::Decision}::clone]:
-    Source: 'crates/logbook-core/src/access.rs', lines 31:16-31:21
+    Source: 'crates/logbook-core/src/access.rs', lines 35:16-35:21
     Visibility: public -/
 def access.Decision.Insts.CoreCloneClone.clone
   (self : access.Decision) : Result access.Decision := do
   ok self
 
 /-- Trait implementation: [logbook_core::access::{impl core::clone::Clone for logbook_core::access::Decision}]
-    Source: 'crates/logbook-core/src/access.rs', lines 31:16-31:21 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 35:16-35:21 -/
 @[reducible]
 def access.Decision.Insts.CoreCloneClone : core.clone.Clone access.Decision
   := {
@@ -225,7 +228,7 @@ def access.Decision.Insts.CoreCloneClone : core.clone.Clone access.Decision
 }
 
 /-- Trait implementation: [logbook_core::access::{impl core::marker::Copy for logbook_core::access::Decision}]
-    Source: 'crates/logbook-core/src/access.rs', lines 31:23-31:27 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 35:23-35:27 -/
 @[reducible]
 def access.Decision.Insts.CoreMarkerCopy : core.marker.Copy access.Decision
   := {
@@ -233,14 +236,14 @@ def access.Decision.Insts.CoreMarkerCopy : core.marker.Copy access.Decision
 }
 
 /-- Trait implementation: [logbook_core::access::{impl core::marker::StructuralPartialEq for logbook_core::access::Decision}]
-    Source: 'crates/logbook-core/src/access.rs', lines 31:29-31:38 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 35:29-35:38 -/
 @[reducible]
 def access.Decision.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq access.Decision := {
 }
 
 /-- [logbook_core::access::{impl core::cmp::PartialEq<logbook_core::access::Decision> for logbook_core::access::Decision}::eq]:
-    Source: 'crates/logbook-core/src/access.rs', lines 31:29-31:38
+    Source: 'crates/logbook-core/src/access.rs', lines 35:29-35:38
     Visibility: public -/
 def access.Decision.Insts.CoreCmpPartialEqDecision.eq
   (self : access.Decision) (other : access.Decision) : Result Bool := do
@@ -249,7 +252,7 @@ def access.Decision.Insts.CoreCmpPartialEqDecision.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [logbook_core::access::{impl core::cmp::PartialEq<logbook_core::access::Decision> for logbook_core::access::Decision}]
-    Source: 'crates/logbook-core/src/access.rs', lines 31:29-31:38 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 35:29-35:38 -/
 @[reducible]
 def access.Decision.Insts.CoreCmpPartialEqDecision : core.cmp.PartialEq
   access.Decision access.Decision := {
@@ -257,7 +260,7 @@ def access.Decision.Insts.CoreCmpPartialEqDecision : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [logbook_core::access::{impl core::cmp::Eq for logbook_core::access::Decision}]
-    Source: 'crates/logbook-core/src/access.rs', lines 31:40-31:42 -/
+    Source: 'crates/logbook-core/src/access.rs', lines 35:40-35:42 -/
 @[reducible]
 impl_def access.Decision.Insts.CoreCmpEq : core.cmp.Eq access.Decision := {
   partialEqInst := access.Decision.Insts.CoreCmpPartialEqDecision
@@ -266,7 +269,7 @@ impl_def access.Decision.Insts.CoreCmpEq : core.cmp.Eq access.Decision := {
 }
 
 /-- [logbook_core::access::authorize]:
-    Source: 'crates/logbook-core/src/access.rs', lines 42:0-54:1
+    Source: 'crates/logbook-core/src/access.rs', lines 47:0-66:1
     Visibility: public -/
 def access.authorize
   (level : access.Access) (state : access.SessionState) :
@@ -282,6 +285,14 @@ def access.authorize
     | access.SessionState.Unknown => ok access.Decision.Unauthorized
     | access.SessionState.Expired => ok access.Decision.Unauthorized
     | access.SessionState.Valid => ok access.Decision.Allow
+    | access.SessionState.AgentToken => ok access.Decision.Unauthorized
+  | access.Access.Agent =>
+    match state with
+    | access.SessionState.NoCookie => ok access.Decision.Unauthorized
+    | access.SessionState.Unknown => ok access.Decision.Unauthorized
+    | access.SessionState.Expired => ok access.Decision.Unauthorized
+    | access.SessionState.Valid => ok access.Decision.Allow
+    | access.SessionState.AgentToken => ok access.Decision.Allow
 
 /-- [logbook_core::csrf::lower]:
     Source: 'crates/logbook-core/src/csrf.rs', lines 7:0-9:1 -/
