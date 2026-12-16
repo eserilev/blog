@@ -481,22 +481,22 @@ Public API:
 
 Public responses never change with the session.
 
-Owner API (`/api/owner/*`). No valid session → 401. Every response has `Cache-Control: no-store`.
+Owner API (`/api/owner/*`). No valid session → 401. Every response has `Cache-Control: no-store`. The routes with **A** also accept the agent token (6.6).
 
 | Route | Result |
 |---|---|
-| `GET /api/owner/posts` | All posts, all states |
-| `GET /api/owner/posts/{id}` | One post with `body_md`, `version` |
-| `POST /api/owner/posts` | Create a draft |
-| `PUT /api/owner/posts/{id}` | Save. Needs `If-Match: <version>`. Mismatch → 409. |
-| `POST /api/owner/posts/{id}/state` | Set `state`. Needs `If-Match`. |
+| `GET /api/owner/posts` **A** | All posts, all states |
+| `GET /api/owner/posts/{id}` **A** | One post with `body_md`, `version` |
+| `POST /api/owner/posts` **A** | Create a draft |
+| `PUT /api/owner/posts/{id}` **A** | Save. Needs `If-Match: <version>`. Mismatch → 409. |
+| `POST /api/owner/posts/{id}/state` **A** | Set `state`. Needs `If-Match`. |
 | `DELETE /api/owner/posts/{id}` | Delete |
 | `PUT /api/owner/now` | Save the Now box |
 | `GET /api/owner/site`, `PUT /api/owner/site` | Title section (4.9) |
 | `POST /api/owner/topics` | Add a topic |
 | `PUT /api/owner/topics` | Rename and order every topic |
 | `DELETE /api/owner/topics/{topic}` | Delete a topic without posts |
-| `POST /api/owner/uploads` | Upload an image (6.8) |
+| `POST /api/owner/uploads` **A** | Upload an image (6.8) |
 | `GET /api/owner/export.zip` | All posts, all states, as markdown |
 | `GET /api/owner/passkeys` | List passkeys |
 | `DELETE /api/owner/passkeys/{id}` | Revoke a passkey. Refused for the last one. |
@@ -558,6 +558,11 @@ CREATE TABLE setup_tokens (
   expires_at TEXT NOT NULL, used_at TEXT
 );
 
+CREATE TABLE agent_token (
+  id INTEGER PRIMARY KEY CHECK (id = 1),      -- at most one
+  token_hash BLOB NOT NULL, created_at TEXT NOT NULL
+);
+
 CREATE TABLE visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL);
 
 CREATE TABLE heartbeat (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL);
@@ -581,6 +586,11 @@ CREATE TABLE heartbeat (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL)
 - Revoke: `DELETE /api/owner/passkeys/{id}`. The last passkey cannot be revoked. Use the CLI for a full reset.
 - RP ID = the host of `LOGBOOK_ORIGIN`. Subdomains are allowed, so passkeys also work on `drill.<DOMAIN>` (6.12).
 - The RP ID cannot be an IP address. Local development uses `http://localhost:8080`.
+- **Agent token** (for `unclebill`, 6.17):
+  - Only from the CLI: `logbook agent-token`. Prints it once, to stdout. A new token replaces the old one. `logbook agent-token revoke` deletes it.
+  - Random 32 bytes, sent as `Authorization: Bearer`. The DB stores only its SHA-256. No expiry.
+  - It opens only `Agent` routes: list, read, create, save, and set the state of posts, and upload images. It cannot delete a post, export, or change passkeys, topics, the Now box, or site settings.
+  - The CSRF check stays on: the client sends the site `Origin`.
 - Session cookie: random 32 bytes. `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, 30 days. The DB stores only its SHA-256.
 - CSRF, for every write:
   - `SameSite=Strict` cookie.
@@ -590,7 +600,7 @@ CREATE TABLE heartbeat (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL)
 - The blog domain must not be a subdomain of a sandcastle domain, so sandcastle is never "same-site".
 - Rate limit on `/auth/*`: 20 requests per minute per client IP (`LOGBOOK_AUTH_RATE_LIMIT`). The client IP is the rightmost `X-Forwarded-For` entry that is not a trusted proxy. The app trusts that header only when the direct peer is in `LOGBOOK_TRUSTED_PROXIES` (the `edge` network).
 - Passkey ceremonies (start → finish) live in memory for 5 minutes and work once.
-- Route access levels in `routes.rs`: `Public` (never depends on the session), `Session` (`/api/me`: depends on the session, `no-store`, never 401), `Auth` (`/auth/*`: rate limited, `no-store`), `Owner` (401 without a session, `no-store`).
+- Route access levels in `routes.rs`: `Public` (never depends on the session), `Session` (`/api/me`: depends on the session, `no-store`, never 401), `Auth` (`/auth/*`: rate limited, `no-store`), `Owner` (401 without a session, `no-store`), `Agent` (401 without a session or the agent token, `no-store`).
 
 ### 6.7 Markdown pipeline
 
@@ -825,11 +835,12 @@ blog/
 │   │   └── src/ policy.rs slug.rs media.rs post.rs
 │   ├── logbook-paint/         Paint pixel logic (11.9). Integers only. Verified (7.6).
 │   ├── logbook-render/        render(): comrak + syntect + ammonia. Server and WASM.
-│   └── logbook-server/
-│       ├── migrations/
-│       └── src/ main.rs routes.rs config.rs db.rs auth.rs pages.rs posts.rs
-│                now.rs surf.rs media.rs uploads.rs headers.rs checks.rs
-│                feed.rs export.rs counter.rs cli.rs assets.rs seo.rs
+│   ├── logbook-server/
+│   │   ├── migrations/
+│   │   └── src/ main.rs routes.rs config.rs db.rs auth.rs pages.rs posts.rs
+│   │            now.rs surf.rs media.rs uploads.rs headers.rs checks.rs
+│   │            feed.rs export.rs counter.rs cli.rs assets.rs seo.rs
+│   └── unclebill/             CLI that publishes markdown drafts (6.17)
 ├── editor-wasm/               logbook-render for the browser; build.sh → static/wasm/
 ├── paint-wasm/                logbook-paint + undo for the browser; build.sh → static/wasm/
 ├── static/                    index.html, CSS, JS components, fonts, logo
@@ -907,6 +918,18 @@ Sitemap: <origin>/sitemap.xml
 
 **Search Console (owner, one time).** Add the property `https://unclebill.blog`, verify it, submit `/sitemap.xml`, and request indexing of the home page and the posts.
 
+### 6.17 Publishing from a file: `unclebill` [built]
+
+`crates/unclebill` sends a markdown file to the blog with the agent token (6.6). An AI agent runs it for the owner. `unclebill --help` lists the commands: `check`, `draft`, `publish`, `unpublish`, `link`, `topics`, `login`. Answers are JSON.
+
+- The title is the first `# ` heading. It leaves the body, because the page shows the title. Topic, tags, and summary are options. An update keeps the old values.
+- Local images must be in the folder of the file. They are uploaded, and the addresses change in the post. The file never changes.
+- These stop a save: no title, no text, a `TODO(you)`, a missing image, a link to a local file, an unknown topic, a slug that another post has.
+- `~/.local/state/unclebill/links.json` (or `UNCLEBILL_LINKS`) says which file is which post, with a hash of the last save. If the title or body on the blog has another hash, the post was changed there: a save stops and shows the diff. `--overwrite` replaces the change.
+- `draft` refuses a public post, because a save changes it for readers.
+- The token is in the macOS Keychain (`unclebill`, `agent`), or in `~/.config/unclebill/token` with mode 600. It goes only to `https://unclebill.blog`. A test server needs `UNCLEBILL_ORIGIN` and `UNCLEBILL_TOKEN`.
+- Tests: `crates/unclebill/tests/publish.rs` runs it against the real server.
+
 ## 7. Testing and verification
 
 | Layer | Tool | Catches |
@@ -961,7 +984,7 @@ Seed inputs live in `fuzz/seeds/<target>/`. The generated corpus is not committe
 Access matrix (one test):
 
 - Built from `routes.rs`, so every route is covered. A route with no expected result fails the test.
-- Viewers: guest, owner, guest with a revoked session, guest with an expired session.
+- Viewers: guest, owner, guest with a revoked session, guest with an expired session, the agent token, a replaced agent token.
 - Data: posts in all three states, with unique marker strings in each title and body.
 - Checks per route: status code. No marker of a non-public post anywhere in a non-owner response (body and headers), page routes included. `Cache-Control: no-store` on every non-public route. Public routes give the same response to every viewer.
 - The owner gets a fresh session for every request, because `/auth/logout` ends a session.
@@ -1065,7 +1088,7 @@ Guest code paths use `PublicPost` only. Owner paths use `Post`. A guest route th
 | T13 | `write_allowed_spec` | `write_allowed r o b ct u = ok x → (x ↔ r ∨ (o ∧ (¬b ∨ JsonType ct ∨ (u ∧ MultipartForm ct))))` | The CSRF decision. `csrf_cross_origin`: a write without the site `Origin` is refused. `csrf_body`: a write with a body passes only as `application/json`, or as `multipart/form-data` on the upload path. `csrf_read`: `GET` and `HEAD` always pass. |
 | T14 | `escape_html_spec` | `escape_html s = ok t → t = escape s`, with `escape s = s.flatMap escByte` | `escape_no_special`: no `<`, `>`, `"`, `'` in the output. `escape_amp`: every `&` in the output starts `&amp;`, `&lt;`, `&gt;`, `&quot;`, or `&#39;`. `unescape_escape`: `unescape (escape s) = s`. |
 | T15 | `client_addr_spec` | `client_addr p h = ok r → ClientRule p h r` | `client_addr_untrusted_peer`: an untrusted peer is always the result, so the header has no effect. For a trusted peer: the rightmost untrusted hop, or the peer if all hops are trusted. |
-| T16 | `authorize_spec` | `authorize a s = ok d → (d = Unauthorized ↔ a = Owner ∧ s ≠ Valid)` | `authorize_owner`: an owner route allows only a valid session. `authorize_not_owner`: for Public, Session and Auth, `authorize` never gives 401, for every session state. The server calls `authorize` in the `Owner` extractor. A sign-in handler still gives 401 for a bad setup token or a failed passkey check: that is not a session decision. |
+| T16 | `authorize_spec` | `authorize a s = ok d → (d = Unauthorized ↔ (a = Owner ∧ s ≠ Valid) ∨ (a = Agent ∧ s ≠ Valid ∧ s ≠ AgentToken))` | `authorize_owner`: an owner route allows only a valid session. `authorize_agent_token_not_owner`: the agent token never opens an owner route. `authorize_agent`: an agent route allows only a valid session or the agent token. `authorize_not_owner`: for Public, Session and Auth, `authorize` never gives 401, for every session state. The server calls `authorize` in the `Owner` and `OwnerOrAgent` extractors. A sign-in handler still gives 401 for a bad setup token or a failed passkey check: that is not a session decision. |
 | T17 | `session_valid_spec`, `setup_token_usable_spec`, `setup_token_expiry_spec` | `session_valid n e = ok b → (b ↔ n < e)`; `setup_token_usable n e u = ok b → (b ↔ ¬u ∧ n < e)`; `setup_token_expiry n = ok e → n ≤ e ≤ n + 900` | A session is valid only before its expiry. A setup token works only if it is not used and not expired. A new setup token lives at most 15 minutes (exactly 15 if `n + 900` fits in an `i64`). |
 | T18 | `youtube_id_spec` | `youtube_id u = ok r → (∀ i, r = some i → YouTube u i) ∧ (r = none → ∀ i, ¬ YouTube u i)`, with `YouTube u i = ∃ p ∈ prefixes, p <+: u ∧ i = len p ∧ IdAt u i` | Only an accepted YouTube address becomes a video. `youtube_id_plain`: the ID is 11 bytes of `A-Z a-z 0-9 _ -`, so it cannot leave an attribute or change the path of the player address. `prefixes_disjoint`: no accepted part starts another. |
 
@@ -1084,7 +1107,7 @@ T12 turns every "if `ok`" above into "always".
 | T13 | Proved | `write_allowed_spec` (`CsrfRule`, `JsonType`, `MultipartForm`), `csrf_cross_origin`, `csrf_body`, `csrf_read` |
 | T14 | Proved | `escape_html_spec`, `escape_no_special`, `escape_amp`, `unescape_escape` |
 | T15 | Proved | `client_addr_spec` (`ClientRule`), `client_addr_untrusted_peer` |
-| T16 | Proved | `authorize_spec`, `authorize_owner`, `authorize_not_owner` |
+| T16 | Proved | `authorize_spec`, `authorize_owner`, `authorize_agent`, `authorize_agent_token_not_owner`, `authorize_not_owner` |
 | T17 | Proved | `session_valid_spec`, `setup_token_usable_spec`, `setup_token_expiry_spec` |
 | T6, T7, T8, T9 | Proved | `slug_plain`, `slug_fallback` (`decimal`), `slug_lower` (`upper`), `slug_idempotent` |
 | T18 | Proved | `youtube_id_spec` (`YouTube`, `IdAt`), `youtube_id_plain` |
@@ -1115,7 +1138,7 @@ Status (2026-10-12): P1–P10 proved. The proofs found one bug: `clip_rect` cast
 - T13: the method check, the exact `Origin` compare, the body check (`Content-Length` not `0`, or `Transfer-Encoding`), the path compare. A `Content-Type` value that is not visible ASCII counts as empty.
 - T14: `head::escape` turns the `&str` into bytes and back. The result is valid UTF-8 because only ASCII bytes change, but no theorem states this. The proofs do not show that every page value goes through `escape`.
 - T15: the `X-Forwarded-For` parsing and the trusted network check (`IpNet::contains`).
-- T16: the cookie parsing and the session lookup in SQL. That each owner handler takes the `Owner` extractor, and that its route has `Access::Owner` (access matrix test).
+- T16: the cookie and `Authorization` parsing, and the session and token lookups in SQL. That each handler takes the extractor of its route's access level (access matrix test).
 - T17: the SQL row read, the RFC 3339 parsing (a time that does not parse counts as expired), and the clock. Single use of a setup token relies on the atomic `UPDATE ... WHERE used_at IS NULL AND expires_at > now` in `register_finish`. The 30-day session lifetime is still set in SQL.
 - T18: the line split and the trim in `logbook-render`, and the HTML that `render` builds from the ID. The ammonia filter checks the ID again (tests and the `render` fuzz target). The browser component checks it a third time with a regular expression.
 

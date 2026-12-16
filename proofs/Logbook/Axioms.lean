@@ -119,6 +119,14 @@ standard ones: no `sorry`, and none of the generated `Option` axioms in
 #guard_msgs in
 #print axioms Logbook.authorize_not_owner
 
+/-- info: 'Logbook.authorize_agent_token_not_owner' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Logbook.authorize_agent_token_not_owner
+
+/-- info: 'Logbook.authorize_agent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Logbook.authorize_agent
+
 /-- info: 'Logbook.session_valid_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Logbook.session_valid_spec

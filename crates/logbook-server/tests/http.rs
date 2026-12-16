@@ -6,7 +6,7 @@ use axum::http::{StatusCode, header};
 use common::*;
 use logbook_core::State;
 use logbook_server::{
-    db,
+    auth, db,
     headers::{CSP, SECURITY_HEADERS},
     posts::{self, NewPost},
     routes::{ALL_KINDS, Access, Kind, ROUTES, Verb},
@@ -35,42 +35,49 @@ fn paths(pattern: &str) -> Vec<String> {
         .collect()
 }
 
-/// The access matrix (spec 7.4). Every route in the table, every fixture slug, four
+/// The access matrix (spec 7.4). Every route in the table, every fixture slug, six
 /// viewers. A route that is not covered here does not compile into the table.
 #[tokio::test]
 async fn access_matrix() {
     let f = fixture().await;
     let revoked = f.revoked_session().await;
     let expired = f.session(-1).await;
+    let old_agent = auth::create_agent_token(&f.pool).await.unwrap();
+    let agent = auth::create_agent_token(&f.pool).await.unwrap();
     let mut checked = 0;
 
     for route in ROUTES {
         for path in paths(route.path) {
             // A fresh owner session for every request, because `/auth/logout` ends one.
             let owner = f.session(30).await;
-            let viewers: [(&str, Option<&str>); 4] = [
-                ("guest", None),
-                ("revoked", Some(&revoked)),
-                ("expired", Some(&expired)),
-                ("owner", Some(&owner)),
+            let viewers: [(&str, Option<&str>, Option<&str>); 6] = [
+                ("guest", None, None),
+                ("revoked", Some(&revoked), None),
+                ("expired", Some(&expired), None),
+                ("owner", Some(&owner), None),
+                ("agent", None, Some(&agent)),
+                ("old agent", None, Some(&old_agent)),
             ];
             let mut replies = Vec::new();
-            for (who, cookie) in viewers {
+            for (who, cookie, bearer) in viewers {
                 let req = match route.verb {
                     Verb::Get => Req::get(&path),
                     Verb::Post => Req::post(&path, serde_json::json!({})),
                     Verb::Put => Req::put(&path, serde_json::json!({})),
                     Verb::Delete => Req::delete(&path),
                 };
-                let r = f.send(req.cookie(cookie)).await;
+                let r = f.send(req.cookie(cookie).bearer(bearer)).await;
                 let cache = r
                     .headers
                     .get(header::CACHE_CONTROL)
                     .map(|v| v.to_str().unwrap().to_string());
-                let is_owner = who == "owner";
+                let allowed = match route.access {
+                    Access::Agent => who == "owner" || who == "agent",
+                    _ => who == "owner",
+                };
 
-                // No hidden post reaches anyone but the owner, in body or headers.
-                if !is_owner {
+                // No hidden post reaches anyone else, in body or headers.
+                if !allowed {
                     assert!(
                         !r.body.contains(SECRET),
                         "{who} {path}: leaks a hidden post: {}",
@@ -82,8 +89,8 @@ async fn access_matrix() {
                     );
                 }
                 match route.access {
-                    Access::Owner => {
-                        if is_owner {
+                    Access::Owner | Access::Agent => {
+                        if allowed {
                             assert_ne!(r.status, StatusCode::UNAUTHORIZED, "{who} {path}");
                         } else {
                             assert_eq!(

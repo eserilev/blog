@@ -3,6 +3,8 @@
 //! - `logbook` or `logbook serve`: run the server.
 //! - `logbook seed-sample`: add sample posts to an empty database.
 //! - `logbook setup-link`: print a one-time link to register a passkey (spec 6.6).
+//! - `logbook agent-token`: print a new agent token; the old one stops working (spec 6.6).
+//! - `logbook agent-token revoke`: delete the agent token.
 //! - `logbook check-backup`: restore the replica to a temp file and check it (spec 6.12).
 
 use std::net::SocketAddr;
@@ -23,9 +25,10 @@ async fn main() {
         "serve" => serve().await,
         "seed-sample" => seed_sample().await,
         "setup-link" => setup_link().await,
+        "agent-token" => agent_token().await,
         "check-backup" => check_backup().await,
         other => Err(format!(
-            "unknown command {other:?}; use `serve`, `seed-sample`, `setup-link`, or `check-backup`"
+            "unknown command {other:?}; use `serve`, `seed-sample`, `setup-link`, `agent-token`, or `check-backup`"
         )),
     };
     if let Err(e) = result {
@@ -99,6 +102,39 @@ async fn setup_link() -> Result<(), String> {
         "Open it within {} minutes. It works once.",
         auth::SETUP_MINUTES
     );
+    Ok(())
+}
+
+/// Prints a new agent token to stdout, never to the log, or revokes the token.
+async fn agent_token() -> Result<(), String> {
+    let revoke = match std::env::args().nth(2).as_deref() {
+        None => false,
+        Some("revoke") => true,
+        Some(other) => return Err(format!("unknown argument {other:?}; use `revoke`")),
+    };
+    let config = Config::from_env()?;
+    let pool = db::connect(&config.db_path)
+        .await
+        .map_err(|e| format!("cannot open {}: {e}", config.db_path.display()))?;
+    if revoke {
+        let found = auth::revoke_agent_token(&pool)
+            .await
+            .map_err(|e| format!("cannot revoke the agent token: {e}"))?;
+        println!(
+            "{}",
+            if found {
+                "The agent token is revoked."
+            } else {
+                "There is no agent token."
+            }
+        );
+        return Ok(());
+    }
+    let token = auth::create_agent_token(&pool)
+        .await
+        .map_err(|e| format!("cannot create an agent token: {e}"))?;
+    println!("{token}");
+    println!("Save it with `unclebill login`. It is not shown again.");
     Ok(())
 }
 

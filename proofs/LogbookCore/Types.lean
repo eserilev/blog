@@ -20,7 +20,7 @@ set_option maxRecDepth 2048
 namespace logbook_core
 
 /-- [logbook_core::access::Access]
-    Source: 'crates/logbook-core/src/access.rs', lines 5:0-14:1
+    Source: 'crates/logbook-core/src/access.rs', lines 5:0-16:1
     Visibility: public -/
 @[discriminant isize]
 inductive access.Access where
@@ -28,9 +28,10 @@ inductive access.Access where
 | Session : access.Access
 | Auth : access.Access
 | Owner : access.Access
+| Agent : access.Access
 
 /-- [logbook_core::access::SessionState]
-    Source: 'crates/logbook-core/src/access.rs', lines 18:0-28:1
+    Source: 'crates/logbook-core/src/access.rs', lines 20:0-32:1
     Visibility: public -/
 @[discriminant isize]
 inductive access.SessionState where
@@ -38,9 +39,10 @@ inductive access.SessionState where
 | Unknown : access.SessionState
 | Expired : access.SessionState
 | Valid : access.SessionState
+| AgentToken : access.SessionState
 
 /-- [logbook_core::access::Decision]
-    Source: 'crates/logbook-core/src/access.rs', lines 32:0-37:1
+    Source: 'crates/logbook-core/src/access.rs', lines 36:0-41:1
     Visibility: public -/
 @[discriminant isize]
 inductive access.Decision where

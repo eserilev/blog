@@ -1,0 +1,27 @@
+[package]
+name = "unclebill"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+comrak = { version = "0.55.0", default-features = false }
+logbook-core = { version = "0.1.0", path = "../logbook-core" }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls", "json", "multipart"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+sha2 = "0.11.0"
+similar = "3"
+
+[dev-dependencies]
+axum = "0.8.9"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+logbook-server = { version = "0.1.0", path = "../logbook-server" }
+tempfile = "3.27.0"
+tokio = { version = "1.53.2", features = ["rt-multi-thread", "net"] }

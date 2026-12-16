@@ -253,25 +253,25 @@ pub const ROUTES: &[Route] = &[
     r(
         Verb::Get,
         "/api/owner/posts",
-        Access::Owner,
+        Access::Agent,
         Kind::OwnerPosts,
     ),
     r(
         Verb::Post,
         "/api/owner/posts",
-        Access::Owner,
+        Access::Agent,
         Kind::CreatePost,
     ),
     r(
         Verb::Get,
         "/api/owner/posts/{id}",
-        Access::Owner,
+        Access::Agent,
         Kind::OwnerPost,
     ),
     r(
         Verb::Put,
         "/api/owner/posts/{id}",
-        Access::Owner,
+        Access::Agent,
         Kind::SavePost,
     ),
     r(
@@ -283,7 +283,7 @@ pub const ROUTES: &[Route] = &[
     r(
         Verb::Post,
         "/api/owner/posts/{id}/state",
-        Access::Owner,
+        Access::Agent,
         Kind::SetPostState,
     ),
     r(Verb::Get, "/api/now", Access::Public, Kind::ApiNow),
@@ -301,7 +301,7 @@ pub const ROUTES: &[Route] = &[
     r(
         Verb::Post,
         "/api/owner/uploads",
-        Access::Owner,
+        Access::Agent,
         Kind::Upload,
     ),
     r(Verb::Get, "/api/surf", Access::Public, Kind::Surf),
